@@ -1,5 +1,8 @@
-if [[ $# -ne 1 ]]; then
-  echo "usage: $0 {medicine|science}" >&2
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# -lt 1 ]]; then
+  echo "usage: $0 {medicine|science} [extra_hydra_overrides...]" >&2
   exit 2
 fi
 case "${1,,}" in
@@ -10,19 +13,45 @@ case "${1,,}" in
     exit 2
     ;;
 esac
+shift
 
 export VLLM_ATTENTION_BACKEND=FLASH_ATTN
 RL_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 VERL_DATA_DIR="${RL_DIR}/data/verl-newnew"
 PYTHON_BIN="${PYTHON_BIN:-python}"
+PYTHON_SITE="$("${PYTHON_BIN}" -c 'import sysconfig; print(sysconfig.get_path("purelib"))')"
+if [[ -d "/usr/local/cuda" ]]; then
+  export CUDA_HOME="${CUDA_HOME:-/usr/local/cuda}"
+  export PATH="${CUDA_HOME}/bin:${PATH}"
+  export LD_LIBRARY_PATH="${CUDA_HOME}/lib64${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+fi
+for _lib in "${PYTHON_SITE}/nvidia/nvshmem/lib" "${PYTHON_SITE}/nvidia/cusparselt/lib" "${PYTHON_SITE}/nvidia/nccl/lib" "${PYTHON_SITE}/nvidia/cu13/lib" "${PYTHON_SITE}/nvidia/cudnn/lib"; do
+  if [[ -d "${_lib}" ]]; then
+    export LD_LIBRARY_PATH="${_lib}${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+  fi
+done
 export HF_HUB_OFFLINE=1
 export TRANSFORMERS_OFFLINE=1
+export HF_HOME="${HF_HOME:-${RL_DIR}/outputs/.cache/hf}"
+export VLLM_CACHE_ROOT="${VLLM_CACHE_ROOT:-${RL_DIR}/outputs/.cache/vllm_train}"
+export TRITON_CACHE_DIR="${TRITON_CACHE_DIR:-${RL_DIR}/outputs/.cache/triton_train}"
+export TORCHINDUCTOR_CACHE_DIR="${TORCHINDUCTOR_CACHE_DIR:-${RL_DIR}/outputs/.cache/inductor_train}"
+export FLASHINFER_WORKSPACE_BASE="${FLASHINFER_WORKSPACE_BASE:-${RL_DIR}/outputs/.cache/flashinfer_train}"
+MODEL_PATH="${MODEL_PATH:-/mnt/shared-storage-gpfs2/gpfs2-shared-public/huggingface/hub/models--Qwen--Qwen3-4B/snapshots/531c80e289d6cff3a7cd8c0db8110231d23a6f7a}"
 export RAY_memory_usage_threshold=0.99
+export RAY_AUTH_MODE="${RAY_AUTH_MODE:-disabled}"
 # Suppress the periodic verl replay-buffer status line (default: every 60s).
 export VERL_REPLAY_BUFFER_DEBUG_INTERVAL_SECONDS=2147483647
 export TQ_LOGGING_LEVEL=WARNING
 export VLLM_LOGGING_LEVEL=INFO
-export VERL_REWARD_ENABLE_DISK_LOGGING=1
+export PYTHONUNBUFFERED=1
+export VERL_REWARD_ENABLE_DISK_LOGGING="${VERL_REWARD_ENABLE_DISK_LOGGING:-1}"
+export WANDB_DIR="${WANDB_DIR:-${RL_DIR}/outputs/wandb}"
+if [[ -z "${WANDB_API_KEY:-}" ]]; then
+  export WANDB_MODE="${WANDB_MODE:-offline}"
+fi
+mkdir -p "${WANDB_DIR}" "${HF_HOME}" "${VLLM_CACHE_ROOT}" "${TRITON_CACHE_ROOT:-${TRITON_CACHE_DIR}}" "${TORCHINDUCTOR_CACHE_DIR}" "${FLASHINFER_WORKSPACE_BASE}"
+cd "${RL_DIR}"
 #export PYTHONPATH="${RL_DIR}/.third_party/python-packages-megatron-a1a6ac3:${PYTHONPATH}"
 #export FLASHINFER_WORKSPACE_BASE=/tmp/flashinfer
 
@@ -36,7 +65,7 @@ export VERL_REWARD_ENABLE_DISK_LOGGING=1
   data.filter_overlong_prompts=True \
   data.val_max_samples=500 \
   actor_rollout_ref.hybrid_engine=True \
-  actor_rollout_ref.model.path=Qwen/Qwen3-4B \
+  actor_rollout_ref.model.path="${MODEL_PATH}" \
   actor_rollout_ref.model.enable_gradient_checkpointing=True \
   actor_rollout_ref.model.enable_activation_offload=False \
   actor_rollout_ref.model.use_remove_padding=False \
@@ -100,7 +129,8 @@ export VERL_REWARD_ENABLE_DISK_LOGGING=1
   actor_rollout_ref.actor.optim.use_precision_aware_optimizer=True \
   actor_rollout_ref.actor.optim.main_grads_dtype=bfloat16 \
   actor_rollout_ref.actor.optim.exp_avg_dtype=bfloat16 \
-  actor_rollout_ref.actor.optim.exp_avg_sq_dtype=bfloat16
+  actor_rollout_ref.actor.optim.exp_avg_sq_dtype=bfloat16 \
+  "$@"
   #actor_rollout_ref.actor.megatron.grad_offload=False \
   # actor_rollout_ref.actor.megatron.override_transformer_config.recompute_granularity=full \
   # actor_rollout_ref.actor.megatron.override_transformer_config.recompute_method=uniform \

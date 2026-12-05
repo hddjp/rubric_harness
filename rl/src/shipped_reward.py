@@ -21,8 +21,8 @@ for path in (SRC_DIR, REPO_ROOT):
 
 from harness.schema import Criterion, Polarity  # noqa: E402
 
-JUDGE_BASE_URL = "http://10.176.56.53:8000/v1"
-JUDGE_MODEL = "Qwen/Qwen3.8-27B"
+JUDGE_BASE_URL = os.environ.get("RAR_JUDGE_BASE_URL", "http://127.0.0.1:8000/v1")
+JUDGE_MODEL = os.environ.get("RAR_JUDGE_MODEL", "Qwen/Qwen3.8-27B")
 JUDGE_TIMEOUT_SECONDS = 2000.0
 JUDGE_MAX_RETRIES = 2
 JUDGE_MAX_CONCURRENT = 8

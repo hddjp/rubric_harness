@@ -95,3 +95,19 @@ runs/*/screening_pool.jsonl
 # directory of that name at ANY depth, which silently swallows
 # results/rubricbench/ -- i.e. every artefact the report is computed from.
 /rubricbench/
+
+# RL training checkpoints, judge/reward logs, caches, and smoke-test outputs.
+# Keep utility scripts under rl/logs/ tracked while ignoring runtime log/state files.
+/rl/checkpoints/
+/rl/outputs/
+/rl/log.json
+/rl/debug/.runtime_cache/
+/rl/debug/checkpoints/
+/rl/debug/data/
+/rl/debug/logs/
+/rl/debug/tiny_qwen3_tp4/
+/rl/debug/wandb/
+!/rl/logs/
+/rl/logs/*
+!/rl/logs/*.py
+!/rl/logs/*.sh
