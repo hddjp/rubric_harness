@@ -1,4 +1,4 @@
-"""VERL reward hook that judges responses with released baseline rubrics."""
+"""VERL reward hook that judges responses with agentic contrast2 rubrics."""
 
 from __future__ import annotations
 
@@ -25,26 +25,26 @@ DISK_LOGGING_ENABLED = os.environ.get("VERL_REWARD_ENABLE_DISK_LOGGING", "0").lo
     "1", "true", "yes", "on"
 }
 
-# Keep baseline diagnostics separate from the shipped-rubric run.  The judge
+# Keep agentic diagnostics separate from the shipped-rubric run.  The judge
 # implementation is shared, but its module-level logging paths are redirected
 # for this worker process.
 _shipped_reward.REWARD_LOG_PATH = (
-    str(RL_DIR / "outputs" / "baseline_reward_log.jsonl")
+    str(RL_DIR / "outputs" / "agentic_reward_log.jsonl")
     if DISK_LOGGING_ENABLED
     else ""
 )
 _shipped_reward.REWARD_TIME_PATH = (
-    RL_DIR / "outputs" / "baseline_reward_time.txt"
+    RL_DIR / "outputs" / "agentic_reward_time.txt"
     if DISK_LOGGING_ENABLED
     else None
 )
 _shipped_reward.MODEL_LOG_PATH = (
-    RL_DIR / "outputs" / "baseline_model_log.json"
+    RL_DIR / "outputs" / "agentic_model_log.json"
     if DISK_LOGGING_ENABLED
     else None
 )
 
-# Keep baseline independently configurable.  It also honors
+# Keep agentic independently configurable.  It also honors
 # RUBRIC_WEIGHTING=raw_weight at process launch.
 WEIGHTING_MODE = os.environ.get("RUBRIC_WEIGHTING", "paper_explicit").strip().lower()
 if WEIGHTING_MODE not in _shipped_reward.VALID_WEIGHTING_MODES:
@@ -54,7 +54,7 @@ if WEIGHTING_MODE not in _shipped_reward.VALID_WEIGHTING_MODES:
     )
 
 RUBRIC_DIR = RL_DIR / "data" / "rubrics"
-ERROR_LOG_PATH = RL_DIR / "outputs" / "error.txt" if DISK_LOGGING_ENABLED else None
+ERROR_LOG_PATH = RL_DIR / "outputs" / "agentic_error.txt" if DISK_LOGGING_ENABLED else None
 _RUBRIC_LOCK = threading.Lock()
 _ERROR_LOCK = threading.Lock()
 _RUBRICS_LOADED = False
@@ -82,7 +82,7 @@ def _load_rubrics() -> None:
     with _RUBRIC_LOCK:
         if _RUBRICS_LOADED:
             return
-        for path in sorted(RUBRIC_DIR.glob("rar_*_agentic-tools_glm53.jsonl")):
+        for path in sorted(RUBRIC_DIR.glob("rar_*_agentic-tools-contrast4_zw_cz.jsonl")):
             try:
                 with path.open(encoding="utf-8") as handle:
                     for line_number, line in enumerate(handle, start=1):

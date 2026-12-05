@@ -14,8 +14,7 @@
   * 环境激活脚本已内置 CUDA/cuDNN 动态库路径处理，各启动脚本也支持直接通过 `PYTHON_BIN=/mnt/shared-storage-gpfs2/ai4scifm-gpfs02/zhangfeiran/miniconda3/envs/ssttyy/bin/python` 非交互式调用。
 * **公共只读模型快照（禁止写入修改）**：
   * **Judge / Rubric 模型（`Qwen/Qwen3.8-27B`）**：`/mnt/shared-storage-gpfs2/gpfs2-shared-public/huggingface/hub/models--Qwen--Qwen3.8-27B/snapshots/1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0`（配置于 `serve_rar_judge.sh`）
-  * **Policy 基座模型（`run_shipped.sh` / `run_baseline.sh`，`Qwen/Qwen3-4B`）**：`/mnt/shared-storage-gpfs2/gpfs2-shared-public/huggingface/hub/models--Qwen--Qwen3-4B/snapshots/531c80e289d6cff3a7cd8c0db8110231d23a6f7a`
-  * **Policy 基座模型（`run_agentic.sh`，`Qwen/Qwen3.5-4B`）**：`/mnt/shared-storage-gpfs2/gpfs2-shared-public/huggingface/hub/models--Qwen--Qwen3.5-4B/snapshots/851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a`
+  * **Policy 基座模型（`run_shipped.sh` / `run_baseline.sh` / `run_agentic.sh`，`Qwen/Qwen3-4B`）**：`/mnt/shared-storage-gpfs2/gpfs2-shared-public/huggingface/hub/models--Qwen--Qwen3-4B/snapshots/531c80e289d6cff3a7cd8c0db8110231d23a6f7a`
 * **硬件分配约定（单台 8× H200 140GB Worker）**：
   * `GPU 0,1,2,3`（`TP=4`）：运行 `serve_rar_judge.sh`（vLLM OpenAI Server，监听 `127.0.0.1:8000`）。
   * `GPU 4,5,6,7`（`TP=4`）：运行 VERL + Megatron GRPO 训练任务（`RAY_TMPDIR` 必须指向节点本地短路径如 `/tmp/ray_shipped_science`，避免 GPFS 长路径超出 Unix Socket 107 字节上限）。
@@ -94,7 +93,7 @@ rl/
 | **Shipped - Science** | `./run_shipped.sh science` | `RaR-Science` | **已完成 (`300 / 300`)** | 完整训练、验证记录与最新 10 个检查点已落盘 |
 | Shipped - Medicine | `./run_shipped.sh medicine` | `RaR-Medicine` | 待启动 | 数据与脚本已就绪 |
 | Baseline - Science / Medicine | `./run_baseline.sh {science\|medicine}` | `RaR-*` | 待启动 | 数据与脚本已就绪 |
-| Agentic - Science / Medicine | `./run_agentic.sh {science\|medicine}` | `RaR-*` | 待启动 | 基座为 `Qwen3.5-4B`，数据与脚本已就绪 |
+| Agentic - Science / Medicine | `./run_agentic.sh {science\|medicine}` | `RaR-*` | 待启动 | 基座为 `Qwen3-4B`，`contrast4_zw_cz` Rubric 数据与脚本已就绪 |
 
 ### 已完成实验详情：`run_shipped.sh science`（`shipped_raw / rar_science`）
 

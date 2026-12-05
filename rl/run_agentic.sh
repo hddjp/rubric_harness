@@ -37,19 +37,23 @@ export VLLM_CACHE_ROOT="${VLLM_CACHE_ROOT:-${RL_DIR}/outputs/.cache/vllm_train}"
 export TRITON_CACHE_DIR="${TRITON_CACHE_DIR:-${RL_DIR}/outputs/.cache/triton_train}"
 export TORCHINDUCTOR_CACHE_DIR="${TORCHINDUCTOR_CACHE_DIR:-${RL_DIR}/outputs/.cache/inductor_train}"
 export FLASHINFER_WORKSPACE_BASE="${FLASHINFER_WORKSPACE_BASE:-${RL_DIR}/outputs/.cache/flashinfer_train}"
-MODEL_PATH="${MODEL_PATH:-/mnt/shared-storage-gpfs2/gpfs2-shared-public/huggingface/hub/models--Qwen--Qwen3.5-4B/snapshots/851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a}"
+MODEL_PATH="${MODEL_PATH:-/mnt/shared-storage-gpfs2/gpfs2-shared-public/huggingface/hub/models--Qwen--Qwen3-4B/snapshots/531c80e289d6cff3a7cd8c0db8110231d23a6f7a}"
 export RAY_memory_usage_threshold=0.99
 export RAY_AUTH_MODE="${RAY_AUTH_MODE:-disabled}"
+# Suppress the periodic verl replay-buffer status line (default: every 60s).
 export VERL_REPLAY_BUFFER_DEBUG_INTERVAL_SECONDS=2147483647
 export TQ_LOGGING_LEVEL=WARNING
 export VLLM_LOGGING_LEVEL=INFO
-export VERL_REWARD_ENABLE_DISK_LOGGING=1
+export PYTHONUNBUFFERED=1
+export VERL_REWARD_ENABLE_DISK_LOGGING="${VERL_REWARD_ENABLE_DISK_LOGGING:-1}"
 export WANDB_DIR="${WANDB_DIR:-${RL_DIR}/outputs/wandb}"
 if [[ -z "${WANDB_API_KEY:-}" ]]; then
   export WANDB_MODE="${WANDB_MODE:-offline}"
 fi
 mkdir -p "${WANDB_DIR}" "${HF_HOME}" "${VLLM_CACHE_ROOT}" "${TRITON_CACHE_DIR}" "${TORCHINDUCTOR_CACHE_DIR}" "${FLASHINFER_WORKSPACE_BASE}"
 cd "${RL_DIR}"
+#export PYTHONPATH="${RL_DIR}/.third_party/python-packages-megatron-a1a6ac3:${PYTHONPATH}"
+#export FLASHINFER_WORKSPACE_BASE=/tmp/flashinfer
 
 "${PYTHON_BIN}" -m verl.trainer.main_ppo --config-name _generated_ppo_megatron_trainer \
   algorithm.adv_estimator=grpo \
@@ -62,8 +66,6 @@ cd "${RL_DIR}"
   data.val_max_samples=500 \
   actor_rollout_ref.hybrid_engine=True \
   actor_rollout_ref.model.path="${MODEL_PATH}" \
-  +actor_rollout_ref.model.override_config.model_config.text_config.mtp_num_hidden_layers=0 \
-  +actor_rollout_ref.model.override_config.model_config.text_config.num_nextn_predict_layers=0 \
   actor_rollout_ref.model.enable_gradient_checkpointing=True \
   actor_rollout_ref.model.enable_activation_offload=False \
   actor_rollout_ref.model.use_remove_padding=False \
@@ -83,7 +85,7 @@ cd "${RL_DIR}"
   +actor_rollout_ref.actor.optim.override_optimizer_config.use_torch_optimizer_for_cpu_offload=True \
   actor_rollout_ref.actor.megatron.dist_ckpt_optim_fully_reshardable=False \
   actor_rollout_ref.actor.use_torch_compile=False \
-  actor_rollout_ref.actor.optim.lr=5e-6 \
+  actor_rollout_ref.actor.optim.lr=1e-6 \
   actor_rollout_ref.actor.optim.lr_warmup_steps_ratio=0.1 \
   actor_rollout_ref.actor.optim.lr_decay_style=constant \
   actor_rollout_ref.actor.ppo_mini_batch_size=8 \
@@ -95,10 +97,11 @@ cd "${RL_DIR}"
   actor_rollout_ref.rollout.disable_log_stats=False \
   +actor_rollout_ref.rollout.engine_kwargs.vllm.attention_backend=FLASH_ATTN \
   +actor_rollout_ref.rollout.engine_kwargs.vllm.attention_config.flash_attn_version=2 \
-  actor_rollout_ref.rollout.dtype=bfloat16 \
+  actor_rollout_ref.rollout.dtype=auto \
   actor_rollout_ref.rollout.tensor_model_parallel_size=4 \
   actor_rollout_ref.rollout.n=8 \
   actor_rollout_ref.rollout.temperature=1.0 \
+  +actor_rollout_ref.rollout.repetition_penalty=1.0 \
   actor_rollout_ref.rollout.max_model_len=4608 \
   actor_rollout_ref.rollout.gpu_memory_utilization=0.8 \
   actor_rollout_ref.rollout.max_num_batched_tokens=8000 \
@@ -116,16 +119,21 @@ cd "${RL_DIR}"
   trainer.save_freq=25 \
   trainer.test_freq=25 \
   trainer.total_training_steps=300 \
-  trainer.project_name=baseline \
+  trainer.project_name=agentic \
   trainer.experiment_name="rar_${EXPERIMENT_DATASET}" \
-  trainer.max_actor_ckpt_to_keep=2 \
+  trainer.max_actor_ckpt_to_keep=12 \
   trainer.resume_mode=auto \
   ray_kwargs.ray_init.num_cpus=32 \
   actor_rollout_ref.actor.checkpoint.save_contents='[model,optimizer,extra]' \
   actor_rollout_ref.actor.checkpoint.load_contents='[model,optimizer,extra]' \
-  +actor_rollout_ref.actor.optim.override_optimizer_config.use_precision_aware_optimizer=True \
-  +actor_rollout_ref.actor.optim.override_optimizer_config.main_params_dtype=torch.bfloat16 \
-  +actor_rollout_ref.actor.optim.override_optimizer_config.main_grads_dtype=torch.bfloat16 \
-  +actor_rollout_ref.actor.optim.override_optimizer_config.exp_avg_dtype=torch.bfloat16 \
-  +actor_rollout_ref.actor.optim.override_optimizer_config.exp_avg_sq_dtype=torch.bfloat16 \
+  actor_rollout_ref.actor.optim.use_precision_aware_optimizer=True \
+  actor_rollout_ref.actor.optim.main_grads_dtype=bfloat16 \
+  actor_rollout_ref.actor.optim.exp_avg_dtype=bfloat16 \
+  actor_rollout_ref.actor.optim.exp_avg_sq_dtype=bfloat16 \
   "$@"
+  #actor_rollout_ref.actor.megatron.grad_offload=False \
+  # actor_rollout_ref.actor.megatron.override_transformer_config.recompute_granularity=full \
+  # actor_rollout_ref.actor.megatron.override_transformer_config.recompute_method=uniform \
+  # actor_rollout_ref.actor.megatron.override_transformer_config.recompute_num_layers=1 \
+#  +actor_rollout_ref.model.override_config.model_config.text_config.mtp_num_hidden_layers=0 \
+  #+actor_rollout_ref.model.override_config.model_config.text_config.num_nextn_predict_layers=0 \

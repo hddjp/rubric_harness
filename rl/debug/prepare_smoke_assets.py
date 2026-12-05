@@ -96,7 +96,10 @@ def build_smoke_parquets() -> list[str]:
                     rec = json.loads(line)
                     baseline_qs.setdefault(rec["domain"], set()).add(rec["question"])
 
-    for p in (RL_DIR / "data" / "rubrics").glob("rar_*_agentic-tools_glm53.jsonl"):
+    agentic_files = sorted((RL_DIR / "data" / "rubrics").glob("rar_*_agentic-tools-contrast4_zw_cz.jsonl"))
+    if not agentic_files:
+        agentic_files = sorted((RL_DIR / "data" / "rubrics").glob("rar_*_agentic-tools_glm53.jsonl"))
+    for p in agentic_files:
         with p.open(encoding="utf-8") as f:
             for line in f:
                 if line.strip():
