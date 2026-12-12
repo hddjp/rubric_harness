@@ -45,8 +45,8 @@ rl/
 │   ├── raw/                         # 原始数据集文件
 │   ├── rubrics/                     # 预生成的各类 Rubric 文件
 │   └── verl-newnew/                 # VERL 直接读取的 Parquet 数据
-│       ├── RaR-Medicine/            #   ├── train.parquet / val.parquet
-│       └── RaR-Science/             #   └── train.parquet (12,400 条) / val.parquet (2,184 条)
+│       ├── RaR-Medicine/            #   ├── train.parquet (15,483 条) / val.parquet (500 条)
+│       └── RaR-Science/             #   └── train.parquet (11,900 条) / val.parquet (500 条)
 │
 ├── checkpoints/                     # 训练检查点目录（按 <project_name>/<experiment_name>/ 组织）
 │   └── shipped_raw/rar_science/     # run_shipped.sh science 的检查点目录
@@ -128,7 +128,7 @@ rl/
   > **说明**：脚本设置 `data.val_max_samples=500` 会从 `val.parquet`（2,184 题）中随机抽取 500 题作为当次进程的验证子集，因此第一阶段（`step 25~150`）与续训阶段（`step 175~300`）各自对应一个固定的 500 题子集，两段之间存在约 `0.01~0.015` 的子集难度基线偏移；跨模型最终评测建议使用 `eval/` 或全量验证集统一测试。
 
 * **保留的 Checkpoint**：
-  `checkpoints/shipped_raw/rar_science/` 下当前保留最新的 **10 个**完整检查点：`global_step_{75,100,125,150,175,200,225,250,275,300}`（共 `525 GB`）。对外发布或上传 Hugging Face 时，只需上传所需步数下的 `actor/model/huggingface/`（每个 `7.6 GB`），无需上传 `actor/optimizer/`（每个 `45 GB`）。
+  `checkpoints/shipped_raw/rar_science/` 下保留了 `global_step_{75,100,125,150,175,200,225,250,275,300}` 共 **10 个**步数的 `actor/model/huggingface/` 权重（已清理不再续训的 `45 GB` 优化器目录，总占用仅 **`76 GB`**，每个 `7.6 GB`）。
 
 ---
 
@@ -153,7 +153,9 @@ rl/
    * 守护进程每 `15` 秒巡检一次 `--ckpt-dir`（如 `checkpoints/shipped_raw/rar_science`）：
      1. 先读取 `latest_checkpointed_iteration.txt` 获取 `latest_step`，并校验 `global_step_<latest_step>/actor/ckpt_contents.json` 已落盘（VERL 由 Rank 0 在所有权重与优化器分片写完后才最后写入这两个文件）；
      2. **安全边界**：任何步数 `> latest_step`（可能正在写入中）的目录一律跳过绝不触碰；若发现 `< latest_step` 且缺少 `actor/` 的残留空壳目录则顺带清理；
-     3. 对所有 `<= latest_step` 的完整 `global_step_*` 目录按整数步数升序排列，当数量超过 `--max-ckpt-to-keep`（默认 `10`）时，自动整目录删除最早的检查点（连同 `actor/` 与 `data.pt` 一并清理），并将清理时间、删除目录与保留列表追加写入 `logs/ckpt_gc.log`。
+     3. **双层智能清理**：
+        * **整目录上限（`--max-ckpt-to-keep`，默认 `12`）**：对所有 `<= latest_step` 的 `global_step_*` 按步数升序排列，超过上限时自动整目录删除最早的检查点；
+        * **优化器状态上限（`--max-optim-to-keep`，默认 `2`）**：在保留的检查点中，仅最新 `2` 个步数保留 `45 GB` 的 `actor/optimizer/` 供 `resume_mode=auto` 断点续训，更早步数自动删除 `actor/optimizer/`、仅保留 `7.6 GB` 的 `actor/model/huggingface/` 供评测（单次 12 步实验总空间从 `636 GB` 降至约 `181 GB`），所有清理记录追加写入 `logs/ckpt_gc.log`。
    * **实测验证**：在 `rar_science` 续训过程中，守护脚本分别于 `2026-12-04 05:12:06`（`step 275` 落盘后）和 `2026-12-04 07:55:17`（`step 300` 落盘后）自动清理了 `global_step_25` 与 `global_step_50`，最终磁盘严格稳定在 10 个检查点（`525 GB`）。
 2. **断点续训感知的进度与 ETA 统计（`summarize`）**：
    * 启动时自动从 `latest_checkpointed_iteration.txt` 及日志中的 `setting global step to <N>` 识别续训起点（如 `resumed from step 150`），在首个新训练步完成前也能准确显示当前总进度并沿用稳态单步耗时估算 ETA；
@@ -202,12 +204,13 @@ nohup setsid bash -c "
 TRAIN_PID=$!
 echo "${TRAIN_PID}" > "${RL_DIR}/logs/train_shipped_medicine.pid"
 
-# 3. 启动伴随进度监控与 Checkpoint 自动滚动清理守护（随 TRAIN_PID 结束自动退出）
+# 3. 启动伴随进度监控与双层 Checkpoint/Optimizer 自动滚动清理守护（随 TRAIN_PID 结束自动退出）
 nohup setsid "${PY}" "${RL_DIR}/logs/check_progress.py" \
   --train-log "${TRAIN_LOG}" \
   --out-prefix "${RL_DIR}/logs/shipped_medicine_progress" \
   --ckpt-dir "${CKPT_DIR}" \
-  --max-ckpt-to-keep 10 \
+  --max-ckpt-to-keep 12 \
+  --max-optim-to-keep 2 \
   --watch-interval 15 \
   --watch-pid "${TRAIN_PID}" \
   </dev/null >/dev/null 2>&1 &

@@ -28,18 +28,19 @@ DISK_LOGGING_ENABLED = os.environ.get("VERL_REWARD_ENABLE_DISK_LOGGING", "0").lo
 # Keep agentic diagnostics separate from the shipped-rubric run.  The judge
 # implementation is shared, but its module-level logging paths are redirected
 # for this worker process.
+_LOG_PREFIX = os.environ.get("RAR_AGENTIC_LOG_PREFIX", "agentic").strip() or "agentic"
 _shipped_reward.REWARD_LOG_PATH = (
-    str(RL_DIR / "outputs" / "agentic_reward_log.jsonl")
+    str(RL_DIR / "outputs" / f"{_LOG_PREFIX}_reward_log.jsonl")
     if DISK_LOGGING_ENABLED
     else ""
 )
 _shipped_reward.REWARD_TIME_PATH = (
-    RL_DIR / "outputs" / "agentic_reward_time.txt"
+    RL_DIR / "outputs" / f"{_LOG_PREFIX}_reward_time.txt"
     if DISK_LOGGING_ENABLED
     else None
 )
 _shipped_reward.MODEL_LOG_PATH = (
-    RL_DIR / "outputs" / "agentic_model_log.json"
+    RL_DIR / "outputs" / f"{_LOG_PREFIX}_model_log.json"
     if DISK_LOGGING_ENABLED
     else None
 )
@@ -54,7 +55,7 @@ if WEIGHTING_MODE not in _shipped_reward.VALID_WEIGHTING_MODES:
     )
 
 RUBRIC_DIR = RL_DIR / "data" / "rubrics"
-ERROR_LOG_PATH = RL_DIR / "outputs" / "agentic_error.txt" if DISK_LOGGING_ENABLED else None
+ERROR_LOG_PATH = RL_DIR / "outputs" / f"{_LOG_PREFIX}_error.txt" if DISK_LOGGING_ENABLED else None
 _RUBRIC_LOCK = threading.Lock()
 _ERROR_LOCK = threading.Lock()
 _RUBRICS_LOADED = False

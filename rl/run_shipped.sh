@@ -40,6 +40,8 @@ export FLASHINFER_WORKSPACE_BASE="${FLASHINFER_WORKSPACE_BASE:-${RL_DIR}/outputs
 MODEL_PATH="${MODEL_PATH:-/mnt/shared-storage-gpfs2/gpfs2-shared-public/huggingface/hub/models--Qwen--Qwen3-4B/snapshots/531c80e289d6cff3a7cd8c0db8110231d23a6f7a}"
 export RAY_memory_usage_threshold=0.99
 export RAY_AUTH_MODE="${RAY_AUTH_MODE:-disabled}"
+export RAY_TMPDIR="${RAY_TMPDIR:-/tmp/ray_verl}"
+mkdir -p "${RAY_TMPDIR}"
 # Suppress the periodic verl replay-buffer status line (default: every 60s).
 export VERL_REPLAY_BUFFER_DEBUG_INTERVAL_SECONDS=2147483647
 export TQ_LOGGING_LEVEL=WARNING
