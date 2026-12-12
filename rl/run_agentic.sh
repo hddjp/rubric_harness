@@ -119,7 +119,7 @@ cd "${RL_DIR}"
   trainer.save_freq=25 \
   trainer.test_freq=25 \
   trainer.total_training_steps=300 \
-  trainer.project_name=agentic \
+  trainer.project_name=agentic_origin \
   trainer.experiment_name="rar_${EXPERIMENT_DATASET}" \
   trainer.max_actor_ckpt_to_keep=12 \
   trainer.resume_mode=auto \
