@@ -94,6 +94,30 @@ rl/
 | Shipped - Medicine | `./run_shipped.sh medicine` | `RaR-Medicine` | 待启动 | 数据与脚本已就绪 |
 | Baseline - Science / Medicine | `./run_baseline.sh {science\|medicine}` | `RaR-*` | 待启动 | 数据与脚本已就绪 |
 | Agentic - Science / Medicine | `./run_agentic.sh {science\|medicine}` | `RaR-*` | 待启动 | 基座为 `Qwen3-4B`，`contrast4_zw_cz` Rubric 数据与脚本已就绪 |
+| Agentic Origin - Science | `./run_agentic.sh science` 加下述覆盖项 | `RaR-Science` | 2026-12-13 21:44 错峰训练启动 | `agentic_origin / rar_science` 使用 `rar_science_agentic-tools_glm53.jsonl`，实时步数见 `logs/agentic_origin_science_progress.txt` |
+
+### Agentic Origin Science 单机八卡运行记录（2026-12-13）
+
+#### 21:44 错峰训练
+
+* 前 3 步与首轮的 96 道题全部匹配，平均每步从 427.9 秒缩短至 206.1 秒。按原规则判分失败记零的回答由 13/768 增至 20/768，均连续三次触及长度上限。见 [回放与训练对照](logs/agentic_origin_science_opt_20261213_2122/benchmark.md)。首轮与错峰运行分别采样，短测不能确定最终模型的精度变化。
+* 沿用 21:36 会话的 MTP、并发与微批量配置。每个评分进程空闲 50 秒后，新一批请求共用最长 18 秒等待窗口，减少策略生成与 Judge 在同一组 GPU 上的竞争。每个进程的 `RAR_JUDGE_MAX_CONCURRENT` 调为 32。会话内的 `defer_judge.py` 只控制派发时间，实际调用原 `src/agentic_reward.py`。等待时间计入训练的 `timing_s/gen`，单条 `reward_time.txt` 从调用原评分函数时开始计时。
+* 启动记录在 `logs/agentic_origin_science_opt_20261213_2122/start_deferred.sh`，运行目录为 `logs/agentic_origin_science_20261213_214416/`，生效配置在 `outputs/2026-12-13/13-44-23/.hydra/`。训练日志为 `logs/train_agentic_origin_science_20261213_214416.log`，本次打分文件使用前缀 `outputs/agentic_origin_science_fast_20261213_214416_`。
+* 每 25 步保存和验证，`checkpoints/agentic_origin/rar_science/` 保留 12 个模型及最新完整检查点的优化器。离线记录为 `outputs/wandb/wandb/offline-run-20261213_134659-b9a8a1d9/`，归档进程会在正常结束并确认 300 步连续后生成 `outputs/agentic-origin-science-wandb.tar.gz`。
+
+#### 21:36 即时判分提速测试（已停止）
+
+* 首轮完成 8 步，未到首个检查点。停止后保留日志和 W&B，第二轮从第 1 步重新训练。两组 TP4 Judge 都启用了 MTP，每次预测 2 个 token。推理强度保持默认 `xhigh`，保持原判据、温度、长度上限与重试规则。固定请求的耗时和分数差异见 [回放记录](logs/agentic_origin_science_opt_20261213_2122/benchmark.md)。
+* 沿用首轮训练配置，将 `actor_rollout_ref.rollout.max_num_seqs` 提至 128，将 `actor.ppo_micro_batch_size_per_gpu`、`rollout.log_prob_micro_batch_size_per_gpu` 和 `ref.log_prob_micro_batch_size_per_gpu` 均提至 4。全局批量、每次更新的样本数、TP4、DP2 和 CPU AdamW 保持原样。生效配置在 `outputs/2026-12-13/13-36-21/.hydra/`。
+* 会话文件在 `logs/agentic_origin_science_20261213_213329/`，训练日志为 `logs/train_agentic_origin_science_20261213_213329.log`。两个 Judge 的日志在 `logs/agentic_origin_science_opt_20261213_2122/judge_{0,1}_mtp2.log`。本次打分文件使用前缀 `outputs/agentic_origin_science_fast_20261213_213329_`，与首轮分开。
+* 完成第 1 步后停止，保留离线 W&B 运行 `c923b160` 和首步统计 `timing_first.json`，不计入正式会话。
+
+#### 20:15 首轮会话（已停止）
+
+* 本次在 `worker-4rztr` 的 GPU 0–3 和 4–7 各运行一个 TP4 Judge，监听本机 8000 和 8001 端口。每个 Judge 的显存比例为 0.38，最大并发序列数为 96。训练和 rollout 共用全部 8 卡，保持 TP4、CPU AdamW 和 300 步训练计划。生效配置保存在 `outputs/2026-12-13/12-15-36/.hydra/`。
+* 对 `run_agentic.sh science` 传入 `trainer.n_gpus_per_node=8`、`ray_kwargs.ray_init.num_cpus=64`、`reward.num_workers=16`、`actor_rollout_ref.rollout.gpu_memory_utilization=0.35`，并指定 `trainer.default_local_dir` 为 `checkpoints/agentic_origin/rar_science` 的绝对路径。每 25 步保存和验证一次。监控使用 `--max-ckpt-to-keep 12 --max-optim-to-keep 1`，保留全部 12 个模型和最新完整检查点的优化器。
+* 日志为 `logs/train_agentic_origin_science_20261213_201321.log` 和 `logs/judge_orig_sci_dp{0,1}_qwen38_27b_20261213_201321.log`。本次会话记录在 `logs/agentic_origin_science_20261213_201321/`。通过 `RAR_AGENTIC_LOG_PREFIX=agentic_origin_science` 将打分明细、原始请求和耗时分别写入 `outputs/agentic_origin_science_{reward_log.jsonl,model_log.json,reward_time.txt}`。
+* 首轮 W&B 离线记录保存在 `outputs/wandb/wandb/offline-run-20261213_122317-8dd93353/`，不计入提速会话的 300 步归档。
 
 ### 已完成实验详情：`run_shipped.sh science`（`shipped_raw / rar_science`）
 

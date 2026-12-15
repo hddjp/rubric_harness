@@ -83,7 +83,7 @@ def _load_rubrics() -> None:
     with _RUBRIC_LOCK:
         if _RUBRICS_LOADED:
             return
-        for path in sorted(RUBRIC_DIR.glob("rar_*_agentic-tools-glm53.jsonl")):
+        for path in sorted(RUBRIC_DIR.glob("rar_*_agentic-tools_glm53.jsonl")):
             try:
                 with path.open(encoding="utf-8") as handle:
                     for line_number, line in enumerate(handle, start=1):

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import random
@@ -22,10 +23,15 @@ for path in (SRC_DIR, REPO_ROOT):
 from harness.schema import Criterion, Polarity  # noqa: E402
 
 JUDGE_BASE_URL = os.environ.get("RAR_JUDGE_BASE_URL", "http://127.0.0.1:8000/v1")
+JUDGE_BASE_URLS = tuple(
+    u.strip().rstrip("/") for u in JUDGE_BASE_URL.split(",") if u.strip()
+) or ("http://127.0.0.1:8000/v1",)
 JUDGE_MODEL = os.environ.get("RAR_JUDGE_MODEL", "Qwen/Qwen3.8-27B")
 JUDGE_TIMEOUT_SECONDS = 2000.0
 JUDGE_MAX_RETRIES = 2
-JUDGE_MAX_CONCURRENT = 8
+JUDGE_MAX_CONCURRENT = int(
+    os.environ.get("RAR_JUDGE_MAX_CONCURRENT", str(8 * len(JUDGE_BASE_URLS)))
+)
 BASELINE_JUDGE_MAX_TOKENS = 8192 #12288
 # Select how criterion weights are aggregated into the reward.  This can be
 # overridden at launch with RUBRIC_WEIGHTING=raw_weight.
@@ -39,6 +45,8 @@ MODEL_LOG_PATH = SRC_DIR.parent / "log.json" if _DISK_LOGGING_ENABLED else None
 REWARD_TIME_PATH = SRC_DIR.parent / "outputs" / "reward_time.txt" if _DISK_LOGGING_ENABLED else None
 
 _JUDGE_SEMAPHORE = threading.BoundedSemaphore(JUDGE_MAX_CONCURRENT)
+_JUDGE_URL_COUNTER = itertools.count()
+_JUDGE_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 _REWARD_LOG_LOCK = threading.Lock()
 _MODEL_LOG_LOCK = threading.Lock()
 _REWARD_TIME_LOCK = threading.Lock()
@@ -272,19 +280,21 @@ def _judge_baseline(
         "temperature": 0,
         "max_tokens": BASELINE_JUDGE_MAX_TOKENS,
     }).encode("utf-8")
-    request = urllib.request.Request(
-        f"{JUDGE_BASE_URL.rstrip('/')}/chat/completions",
-        data=body,
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    request_payload = _request_payload(request)
+    start_url_idx = next(_JUDGE_URL_COUNTER)
     last_error = None
     for attempt in range(JUDGE_MAX_RETRIES + 1):
+        base_url = JUDGE_BASE_URLS[(start_url_idx + attempt) % len(JUDGE_BASE_URLS)]
+        request = urllib.request.Request(
+            f"{base_url}/chat/completions",
+            data=body,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        request_payload = _request_payload(request)
         raw_response = None
         try:
             with _JUDGE_SEMAPHORE:
-                with urllib.request.urlopen(request, timeout=JUDGE_TIMEOUT_SECONDS) as response:
+                with _JUDGE_OPENER.open(request, timeout=JUDGE_TIMEOUT_SECONDS) as response:
                     raw_response = response.read()
             result = json.loads(raw_response)
             text = result["choices"][0]["message"]["content"]
