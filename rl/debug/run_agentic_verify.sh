@@ -4,6 +4,8 @@ set -euo pipefail
 RL_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 ENV_DIR="/mnt/shared-storage-gpfs2/ai4scifm-gpfs02/zhangfeiran/miniconda3/envs/ssttyy"
 export PYTHON_BIN="${ENV_DIR}/bin/python"
+# This smoke test supplies its own separate Judge, 4 training GPUs and monitor.
+export FAST_MODE=0
 export PATH="${ENV_DIR}/bin:/usr/local/cuda/bin:${PATH}"
 
 RUN_TAG="$(TZ=Asia/Shanghai date +%Y%m%d_%H%M%S)"

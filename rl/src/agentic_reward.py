@@ -1,4 +1,4 @@
-"""VERL reward hook that judges responses with agentic contrast2 rubrics."""
+"""VERL reward hook that judges responses with the selected agentic rubrics."""
 
 from __future__ import annotations
 
@@ -55,11 +55,36 @@ if WEIGHTING_MODE not in _shipped_reward.VALID_WEIGHTING_MODES:
     )
 
 RUBRIC_DIR = RL_DIR / "data" / "rubrics"
+RUBRIC_GLOB = {
+    "glm53": "rar_*_agentic-tools_glm53.jsonl",
+    "contrast5": "rar_*_agentic-tools-contrast5_zw_cz.jsonl",
+}[os.environ.get("RAR_AGENTIC_RUBRIC", "glm53")]
 ERROR_LOG_PATH = RL_DIR / "outputs" / f"{_LOG_PREFIX}_error.txt" if DISK_LOGGING_ENABLED else None
 _RUBRIC_LOCK = threading.Lock()
 _ERROR_LOCK = threading.Lock()
 _RUBRICS_LOADED = False
 _RUBRICS: dict[tuple[str, str], list[dict]] = {}
+
+# Threads on the same reward worker share one deadline per burst. This lets
+# rollout finish on shared GPUs without delaying every individual request.
+_DEFER_SECONDS = float(os.environ.get("RAR_JUDGE_DEFER_SECONDS", "0"))
+_DEFER_LOCK = threading.Lock()
+_last_arrival = float("-inf")
+_release_at = 0.0
+
+
+def _wait_for_rollout() -> None:
+    global _last_arrival, _release_at
+    if _DEFER_SECONDS <= 0:
+        return
+    with _DEFER_LOCK:
+        now = time.monotonic()
+        if now - _last_arrival >= 50:
+            _release_at = now + _DEFER_SECONDS
+        _last_arrival = now
+        delay = _release_at - now
+    if delay > 0:
+        time.sleep(delay)
 
 
 def _write_error(message: str, exc: BaseException | None = None) -> None:
@@ -83,7 +108,7 @@ def _load_rubrics() -> None:
     with _RUBRIC_LOCK:
         if _RUBRICS_LOADED:
             return
-        for path in sorted(RUBRIC_DIR.glob("rar_*_agentic-tools_glm53.jsonl")):
+        for path in sorted(RUBRIC_DIR.glob(RUBRIC_GLOB)):
             try:
                 with path.open(encoding="utf-8") as handle:
                     for line_number, line in enumerate(handle, start=1):
@@ -114,6 +139,7 @@ def _get_rubric(data_source: str, question: str) -> list[dict]:
 
 def compute_score(data_source, solution_str, ground_truth, extra_info=None):
     """Judge one response against the matching released baseline rubric."""
+    _wait_for_rollout()
     started = time.perf_counter()
     info = extra_info or {}
     question = info.get("question")
